@@ -121,6 +121,8 @@ final class MenuBarStrip: NSResponder {
     private var panels: [CGDirectDisplayID: BarPanel] = [:]
     /// Displays with a notch, where macOS 27 puts the strip.
     private var notched: Set<CGDirectDisplayID> = []
+    /// Displays whose bar covers the invisible menu bar over a full-screen app, which would take its clicks.
+    private var overFullScreen: Set<CGDirectDisplayID> = []
     private var levels = MenuBarStripLevels()
     private var timer: Timer?
     private var interval: TimeInterval?
@@ -129,8 +131,9 @@ final class MenuBarStrip: NSResponder {
     private var refreshPending = false
     private var displayGeneration = 0
 
-    func update(panels: [CGDirectDisplayID: BarPanel]) {
+    func update(panels: [CGDirectDisplayID: BarPanel], overFullScreen: Set<CGDirectDisplayID> = []) {
         displayGeneration += 1
+        self.overFullScreen = overFullScreen
         for (id, panel) in panels where self.panels[id] !== panel {
             panel.contentView?.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
                                                               owner: self))
@@ -180,7 +183,7 @@ final class MenuBarStrip: NSResponder {
                 for effect in self.levels.handle(.read(state, displays: Set(self.panels.keys), at: self.lastRead)) {
                     switch effect {
                     case .place(let id, let aboveStrip):
-                        let level: NSWindow.Level = aboveStrip ? .aboveMenuBarStrip : .floating
+                        let level: NSWindow.Level = aboveStrip || self.overFullScreen.contains(id) ? .aboveMenuBarStrip : .floating
                         if let panel = self.panels[id], panel.level != level { panel.level = level }
                     }
                 }

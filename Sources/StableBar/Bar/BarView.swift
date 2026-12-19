@@ -43,6 +43,8 @@ struct BarView: View {
     let display: BarDisplay
     var nativeDecorations = false
     var preview = false
+    /// Over a full-screen app, where the pointer reveals the bar.
+    var overFullScreen = false
     /// Last measured resting widths, read only when entering edit mode so layout measurement
     /// never invalidates `BarView.body`.
     @State private var editWidths = BarRestingWidths()
@@ -99,6 +101,7 @@ struct BarView: View {
                        alignment: config.bar.position == .top ? .top : .bottom)
             }
         }
+        .background { if overFullScreen { FullScreenBackdrop() } }
         .environment(\.colorScheme, scheme)
         .environment(\.backdrop, bar?.textFollowsBackground == true ? ((menuBar ?? scheme) == .dark ? 0x000000ff : 0xffffffff) : nil)
         .environment(\.screenKind, ScreenKind(display))

@@ -182,7 +182,7 @@ struct StableBarApp {
 
 extension NSWindow.CollectionBehavior {
     /// The bar's, and that of the panels opening from it: on every Space, and on full-screen Spaces only with
-    /// `bar.showOnFullScreen`.
+    /// `bar.showOnFullScreen`, or with `bar.hideMenuBar`, where the pointer reveals it.
     static func bar(showOnFullScreen: Bool) -> Self {
         [.canJoinAllSpaces, .stationary, .ignoresCycle, showOnFullScreen ? .fullScreenAuxiliary : .fullScreenNone]
     }
@@ -337,6 +337,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         didSet { updatePanels() }
     }
     private lazy var appFullScreen = AppFullScreen { [weak self] in self?.updatePanels() }
+    private lazy var fullScreenSpaces = FullScreenSpaces { [weak self] in self?.updatePanels() }
     /// Bars stepped aside for an app that took their display, kept whole so they come back as they were, with the
     /// widgets pinned popups return under.
     private var asideBars: [CGDirectDisplayID: BarPanel] = [:]
@@ -508,6 +509,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         store.configurationStore.refreshContext()
         updatePanels()
         appFullScreen.update()
+        fullScreenSpaces.update()
         store.workspaceStore.refreshForDisplayChange()
     }
 
@@ -517,6 +519,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         store.menuBarDelay.stop()
         menuBarStrip.stop()
         appFullScreen.stop()
+        fullScreenSpaces.stop()
     }
 
     @objc private func woke() {
@@ -567,9 +570,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var clearanceDisplays: [WindowClearanceDisplay] = []
         var visibleFrames: [CGDirectDisplayID: CGRect] = [:]
         let ids = screens.map { ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as! NSNumber).uint32Value }
-        let showsOnFullScreen = Dictionary(zip(ids, screens.map { config.onScreen(ScreenKind(BarDisplay(screen: $0))).bar.showOnFullScreen }),
-                                           uniquingKeysWith: { first, _ in first })
-        let aside = AppFullScreen.barsAside(covered: appFullScreen.covered) { showsOnFullScreen[$0] ?? false }
+        let bars = Dictionary(zip(ids, screens.map { config.onScreen(ScreenKind(BarDisplay(screen: $0))).bar }),
+                              uniquingKeysWith: { first, _ in first })
+        fullScreenSpaces.watch(!hidden && bars.values.contains(where: \.revealsOnFullScreen))
+        let revealed = fullScreenSpaces.displays.filter { bars[$0]?.revealsOnFullScreen == true }
+        let aside = AppFullScreen.barsAside(covered: appFullScreen.covered) { bars[$0]?.showOnFullScreen == true || revealed.contains($0) }
         store.popup.setAside { panel in
             (panel.screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber).map { aside.contains($0.uint32Value) } ?? false
         }
@@ -594,7 +599,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let id = ids[index]
             let display = BarDisplay(screen: screen)
             let bar = config.bar(on: ScreenKind(display))
-            let behavior = NSWindow.CollectionBehavior.bar(showOnFullScreen: bar.showOnFullScreen)
+            let behavior = NSWindow.CollectionBehavior.bar(showOnFullScreen: bar.joinsFullScreen)
             // A window joins or leaves the full-screen Space on screen only when it's created, so a new behavior needs a new panel.
             var retired: BarPanel?
             // Whether the retired panel had the keyboard, and whether it was moving between widgets.
@@ -627,19 +632,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             let host = panel.contentView as! NSHostingView<BarView>
             host.sizingOptions = []
-            host.rootView = BarView(store: store, display: display, nativeDecorations: true)
+            let overFullScreen = revealed.contains(id)
+            host.rootView = BarView(store: store, display: display, nativeDecorations: true, overFullScreen: overFullScreen)
             let geometry = config.barGeometry(for: display)
             let wasEditing = panel.isEditingBar
             panel.isEditingBar = store.barEditing.isActive
             if panel.isEditingBar { panel.setDecorations(nil) }
             panel.barGeometry = geometry
-            let autoHide = bar.revealOnHover.includes(display, uuid: screen.displayUUID, activeID: activeHoverDisplay())
+            let autoHide = overFullScreen
+                || bar.revealOnHover.includes(display, uuid: screen.displayUUID, activeID: activeHoverDisplay())
             let frame: CGRect
             if autoHide && !panel.isEditingBar {
                 let menuBar = menuBars[index]
                 frame = bar.hoverFrame(height: geometry.inputHeight, on: screen.frame, menuBar: screen.menuBarHeight,
                                        nativeHeight: menuBar.height, canPush: store.menuBarDelay.isActive)
-                let target = BarHoverStateMachine.Target(screen: screen.frame, bar: frame, bottom: bar.position == .bottom)
+                let target = BarHoverStateMachine.Target(screen: screen.frame, bar: frame, bottom: bar.position == .bottom,
+                                                         edge: overFullScreen ? MenuBarStripState.revealBand : BarHoverStateMachine.Target.edge)
                 if panel.hover == nil {
                     panel.hover = BarHover(panel: panel, target: target)
                     if panel.focusesWidgets { panel.hover?.hold(.keyboard, true) }
@@ -684,7 +692,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 clearanceDisplays.append(clearance)
             }
         }
-        menuBarStrip.update(panels: panels)
+        menuBarStrip.update(panels: panels, overFullScreen: revealed)
         editingControls.update(store: store, bars: panels, visibleFrames: visibleFrames)
         let reservesSpace = clearanceDisplays.contains { !$0.autoHides }
         store.windowClearance.update(windows: reservesSpace && store.configurationStore.clearanceConfiguration?.bar.keepWindowsClear == true,
@@ -836,6 +844,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         control?.stop()
         systemContext?.stop()
         appFullScreen.stop()
+        fullScreenSpaces.stop()
         store.stop()
         store.appMenu.hidesMenuBar = false
         endMenuBarReveals()

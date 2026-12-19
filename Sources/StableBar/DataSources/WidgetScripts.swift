@@ -157,6 +157,24 @@ final class WidgetScripts {
     func widgetStatus(for widget: WidgetConfiguration) -> WidgetStatus {
         guard let store else { return .working }
         if !widget.enabled { return .disabled }
+        if let problem = widgetProblem(for: widget) { return problem }
+        let script = scripts[widget.id]
+        if script?.diagnostics.suspended == true { return .paused }
+        if let script {
+            if script.diagnostics.lastUpdated == nil { return .starting }
+            if let name = widget.providerName, let provider = store.configuration?.providers[name],
+               store.registry[provider.type]?.continuous == true, script.diagnostics.running {
+                return .connected
+            }
+            if script.diagnostics.running { return .updating }
+        }
+        return .working
+    }
+
+    /// The status of a widget that needs attention. It leaves out the diagnostics, which change on every run, so a view
+    /// that shows only problems doesn't redraw with each one.
+    func widgetProblem(for widget: WidgetConfiguration) -> WidgetStatus? {
+        guard let store, widget.enabled else { return nil }
         if let error = actionErrors[widget.id] { return .failed("Click action: \(error)") }
         let script = scripts[widget.id]
         if let error = script?.error { return .failed(error) }
@@ -176,16 +194,7 @@ final class WidgetScripts {
                 }
             }
         }
-        if script?.diagnostics.suspended == true { return .paused }
-        if let script {
-            if script.diagnostics.lastUpdated == nil { return .starting }
-            if let name = widget.providerName, let provider = store.configuration?.providers[name],
-               store.registry[provider.type]?.continuous == true, script.diagnostics.running {
-                return .connected
-            }
-            if script.diagnostics.running { return .updating }
-        }
-        return .working
+        return nil
     }
 
     func setPaused(_ paused: Bool, because reason: PauseReason) {

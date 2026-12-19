@@ -425,7 +425,7 @@ final class WidgetPopup {
         if ignoresMouseEvents { panel.ignoresMouseEvents = true }
         panel.animationBehavior = .none
         panel.level = .floating
-        panel.collectionBehavior = .bar(showOnFullScreen: bar.showOnFullScreen)
+        panel.collectionBehavior = .bar(showOnFullScreen: bar.joinsFullScreen)
         panel.screenKind = kind
         panel.appearance = windowAppearance ?? window.appearance
         panel.contentView = PopupRevealView(content: host, size: size)
@@ -538,7 +538,7 @@ final class WidgetPopup {
         panel.autorecalculatesKeyViewLoop = true
         panel.isMovableByWindowBackground = popup.pinnable
         panel.level = .floating
-        panel.collectionBehavior = .bar(showOnFullScreen: bar.showOnFullScreen)
+        panel.collectionBehavior = .bar(showOnFullScreen: bar.joinsFullScreen)
         panel.screenKind = ScreenKind(BarDisplay(screen: screen))
         panel.appearance = store.configuration?.bar(on: ScreenKind(BarDisplay(screen: screen))).appearance
             .flatMap { NSAppearance(named: $0 == .dark ? .darkAqua : .aqua) }

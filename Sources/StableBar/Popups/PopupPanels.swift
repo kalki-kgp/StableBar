@@ -239,6 +239,6 @@ extension PopupPanel {
     /// even on another screen, and macOS doesn't move it to or from a full-screen Space on screen once it's open.
     func hasEarlierSpaceBehavior(in configuration: Configuration) -> Bool {
         guard let screenKind else { return false }
-        return collectionBehavior != .bar(showOnFullScreen: configuration.bar(on: screenKind).showOnFullScreen)
+        return collectionBehavior != .bar(showOnFullScreen: configuration.bar(on: screenKind).joinsFullScreen)
     }
 }

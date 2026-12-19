@@ -74,7 +74,7 @@ struct DiagnosticsSidebarRows: View {
     }
 
     private static func needingAttention(_ store: BarStore) -> Set<String> {
-        Set((store.configuration?.widgets ?? []).filter { store.widgetScripts.widgetStatus(for: $0).needsAttention }.map(\.id))
+        Set((store.configuration?.widgets ?? []).filter { store.widgetScripts.widgetProblem(for: $0) != nil }.map(\.id))
     }
 
     private var store: BarStore { editor.store }
@@ -183,7 +183,7 @@ struct DiagnosticsView: View {
     }
 
     private var overview: some View {
-        let attention = widgets.filter { store.widgetScripts.widgetStatus(for: $0).needsAttention }
+        let attention = widgets.filter { store.widgetScripts.widgetProblem(for: $0) != nil }
         return Form {
             Section {
                 LabeledContent("Widgets", value: String(widgets.count))

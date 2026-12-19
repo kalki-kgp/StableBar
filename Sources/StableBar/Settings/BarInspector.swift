@@ -355,8 +355,7 @@ struct BarInspector: View {
             }
             .padding(.top, 12)
         }
-        let status = store.widgetScripts.widgetStatus(for: widget)
-        if status.needsAttention {
+        if let status = store.widgetScripts.widgetProblem(for: widget) {
             SettingsCallout(systemImage: status.symbol, text: Text("**\(status.title).** \(status.detail)")) {
                 Button("Troubleshoot…") { editor.troubleshoot(widget.id) }.controlSize(.small)
             }

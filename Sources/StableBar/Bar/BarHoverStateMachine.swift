@@ -5,13 +5,16 @@ struct BarHoverStateMachine: StateMachine {
         let screen: CGRect
         let bar: CGRect
         let bottom: Bool
+        /// Points below a display's top edge where the pointer reveals a bar there.
+        var edge = Self.edge
+        static let edge = MenuBarHover.holdDepth + 4
 
         func reaches(_ pointer: CGPoint, revealed: Bool) -> Bool {
             guard pointer.x >= screen.minX, pointer.x < screen.maxX,
                   pointer.y > screen.minY, pointer.y <= screen.maxY else { return false }
             let slip = bar.height / 2
             if bottom { return pointer.y <= (revealed ? bar.maxY + slip : screen.minY + 3) }
-            return pointer.y >= (revealed ? bar.minY - slip : screen.maxY - MenuBarHover.holdDepth - 4)
+            return pointer.y >= (revealed ? bar.minY - slip : screen.maxY - edge)
         }
     }
 

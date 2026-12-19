@@ -60,6 +60,9 @@ struct BarStageLayout {
         }
     }
 
+    /// Whether `other`, of the same configuration, puts everything where this layout does.
+    func draws(like other: BarStageLayout) -> Bool { size == other.size && frames == other.frames }
+
     /// `bounds` with a group's padding around it.
     static func padded(_ bounds: CGRect, by style: WidgetStyle?) -> CGRect {
         guard let style, !bounds.isNull else { return bounds }
@@ -229,6 +232,7 @@ struct BarPreview: View {
 
     var body: some View {
         let look = store.configuration?.onScreen(kind)
+        let inputs = BarStageInputs()
         GeometryReader { geometry in
             let band = BarStageLayout.handleBand
             let screen = kind.display
@@ -262,7 +266,7 @@ struct BarPreview: View {
                         let frames = anchors.widgets.mapValues { proxy[$0.bounds] }
                         let layout = BarStageLayout(look: look, hasNotch: display.notch != nil, frames: frames, size: proxy.size)
                         let titles = Dictionary(uniqueKeysWithValues: look.groups.keys.map { ($0, WidgetGroupConfiguration.title(of: $0, in: look.groups)) })
-                        BarPreviewInteraction(session: session, layout: layout, names: names, titles: titles, click: click, rename: rename,
+                        BarPreviewInteraction(inputs: inputs, session: session, layout: layout, names: names, titles: titles, click: click, rename: rename,
                                               subject: subject, drag: drag, perform: perform) {
                             BarStageOverlay(layout: layout, look: look, names: names, titles: titles, provenance: provenance,
                                             selection: selection, selected: selected, selectedGroup: selectedGroup, xray: xray,
@@ -709,7 +713,12 @@ private struct SelectionDock: View {
     }
 }
 
+/// Stands for one pass of `BarPreview.body`. A new one means anything the stage's overlay draws may have changed; with
+/// the same one, only the widgets' frames can have.
+final class BarStageInputs {}
+
 private struct BarPreviewInteraction<Content: View>: NSViewRepresentable {
+    let inputs: BarStageInputs
     let session: WidgetDragSession
     let layout: BarStageLayout
     let names: [String: String]
@@ -724,11 +733,14 @@ private struct BarPreviewInteraction<Content: View>: NSViewRepresentable {
     func makeNSView(context: Context) -> BarPreviewInteractionView {
         let view = BarPreviewInteractionView(rootView: AnyView(content()))
         view.registerForDraggedTypes([WidgetDragSourceView.pasteboardType])
+        view.inputs = inputs
+        view.layout = layout
         return view
     }
 
     func updateNSView(_ view: BarPreviewInteractionView, context: Context) {
-        view.rootView = AnyView(content())
+        if view.inputs !== inputs || view.layout?.draws(like: layout) != true { view.rootView = AnyView(content()) }
+        view.inputs = inputs
         view.session = session
         view.layout = layout
         view.names = names
@@ -742,6 +754,7 @@ private struct BarPreviewInteraction<Content: View>: NSViewRepresentable {
 }
 
 final class BarPreviewInteractionView: WidgetDragSourceView {
+    var inputs: BarStageInputs?
     var session: WidgetDragSession?
     var layout: BarStageLayout?
     var names: [String: String] = [:]

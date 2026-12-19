@@ -80,7 +80,7 @@ With `"position": "bottom"` (**Edge → Bottom** in **Settings → Appearance �
 
 ## Full-screen apps
 
-The bar hides on the Space of an app in native full screen (its green button or ⌃⌘F). It also steps aside, with the popups pinned there, on a display that an app covers whole while it hides the menu bar, as a PowerPoint slide show or a game does without a Space of its own, and comes back when that app gives the display back or another app comes to the front. To keep it there, with its popups and tooltips, turn on **Show on full-screen apps** in **Settings → General → Bar visibility**, or set `bar.showOnFullScreen` to `true`. To override it for a [kind of screen](layout.md#screen-setups), select that screen under **Editing** in **Appearance → Bar**.
+The bar hides on the Space of an app in native full screen (its green button or ⌃⌘F); with [**Always hide**](#hide-the-native-menu-bar) on, moving the pointer to the top edge shows it there. It also steps aside, with the popups pinned there, on a display that an app covers whole while it hides the menu bar, as a PowerPoint slide show or a game does without a Space of its own, and comes back when that app gives the display back or another app comes to the front. To keep it there, with its popups and tooltips, turn on **Show on full-screen apps** in **Settings → General → Bar visibility**, or set `bar.showOnFullScreen` to `true`. To override it for a [kind of screen](layout.md#screen-setups), select that screen under **Editing** in **Appearance → Bar**.
 
 The bar then sits where it does on the desktop, over the edge of the full-screen app, which doesn't make room for it. On a display with a notch, an app in full screen starts below the notch: a bar on the top edge no taller than the notch fits in the band above it. On macOS 27 the bar sits over the black strip macOS keeps there for its hidden menu bar, and macOS shows its menu bar while the pointer rests anywhere on that band, so also on the bar, which stays over it; push the pointer against the top edge to bring the menu bar over the bar until it hides again. A [reveal delay](#delay-the-native-menu-bar) holds back only that push, not the rest on the band. macOS hides the menu bar on full-screen Spaces, but a bar set **Below the menu bar** keeps its place under it, so the top of the app shows above the bar. Window clearance leaves full-screen windows alone.
 
@@ -161,6 +161,8 @@ Set `bar.menuBarRevealDelay` in JSON, including in an included file or a profile
 On macOS 27, while the menu bar hides automatically, a display with a notch shows the menu bar when you click where it would be. StableBar keeps its bar above that area there, so clicks reach the bar, and steps under the menu bar while macOS shows it.
 
 **Settings → General → Native menu bar → Always hide** keeps the macOS menu bar invisible while StableBar runs, even when the pointer reaches the top edge. Quitting StableBar shows it again. In JSON, set `"bar": { "hideMenuBar": true }`.
+
+StableBar then takes the menu bar's place over apps in native full screen too: a bar on the top edge stays out of sight there until the pointer reaches the top edge, and hides again once it leaves. With [**Show on full-screen apps**](#full-screen-apps) it stays in sight instead.
 
 Without it, the menu bar shows on hover as usual. StableBar makes it invisible only while its [Control Center and Menu bar items](widgets.md#menu-bar-items) widgets open an item, and shows it again once the item closes.
 

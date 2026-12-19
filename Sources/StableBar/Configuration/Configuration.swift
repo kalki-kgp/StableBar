@@ -939,6 +939,13 @@ struct BarSettings: Decodable, Sendable {
         return CGRect(x: screen.minX, y: screen.maxY - top - height, width: screen.width, height: height)
     }
 
+    /// Whether the bar takes the hidden macOS menu bar's place over full-screen apps too: it shows there while the
+    /// pointer is at the top edge.
+    var revealsOnFullScreen: Bool { hideMenuBar && !showOnFullScreen && position == .top && !belowMenuBar }
+
+    /// Whether the bar and the panels opening from it are on full-screen Spaces, shown or waiting for the pointer.
+    var joinsFullScreen: Bool { showOnFullScreen || revealsOnFullScreen }
+
     var animation: WidgetAnimation {
         var animation = motion.animation
         animation.duration = animationDuration ?? animation.duration

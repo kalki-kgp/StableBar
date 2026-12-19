@@ -45,8 +45,10 @@ final class CustomizationWindow: NSObject, NSWindowDelegate {
             window.isReleasedWhenClosed = false
             // Only the window's views keep the selection valid, and they were gone while it was closed.
             editor.keepSelection()
-            window.contentView = NSHostingView(rootView: SettingsView(store: store, editor: editor,
-                applicationMove: applicationMove))
+            let host = NSHostingView(rootView: SettingsView(store: store, editor: editor, applicationMove: applicationMove))
+            // `minSize` bounds the window, so SwiftUI needn't measure every section again whenever a widget's value changes.
+            host.sizingOptions = []
+            window.contentView = host
             window.center()
             window.setFrameAutosaveName("StableBarSettings")
             self.window = window
@@ -323,7 +325,7 @@ private struct SettingsHeader: View {
     }
 
     private var attentionCount: Int {
-        (store.configuration?.widgets ?? []).filter { store.widgetScripts.widgetStatus(for: $0).needsAttention }.count
+        (store.configuration?.widgets ?? []).filter { store.widgetScripts.widgetProblem(for: $0) != nil }.count
     }
 }
 
