@@ -162,8 +162,8 @@ final class CommandPalette {
             return
         }
         if activation == nil {
-            let previous = Self.previousApp(front: NSWorkspace.shared.frontmostApplication?.processIdentifier,
-                                            windowOwners: Self.windowOwners())
+            let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+            let previous = Self.previousApp(front: isOwnProcess(front) ? getpid() : front, windowOwners: Self.windowOwners().filter { !isOwnProcess($0) })
             lastApp = previous.flatMap(NSRunningApplication.init(processIdentifier:))
             activation = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
                                                                            object: nil, queue: .main) { note in
@@ -174,7 +174,15 @@ final class CommandPalette {
     }
 
     /// Lets go of the shortcut and the double press while Settings records a new shortcut, and takes them back after.
+    /// In Settings: shows which of the bar's shortcuts another app has.
+    func followConflicts(palette: String?, clipboard: String?, doublePress: String?) {
+        if hotkeyConflict != palette { hotkeyConflict = palette }
+        if clipboardHotkeyConflict != clipboard { clipboardHotkeyConflict = clipboard }
+        if clipboardDoublePressConflict != doublePress { clipboardDoublePressConflict = doublePress }
+    }
+
     func pauseShortcuts(_ paused: Bool) {
+        if let bar = SettingsLink.current { return bar.ask(.pauseShortcuts(paused)) }
         guard paused != shortcutsPaused else { return }
         shortcutsPaused = paused
         registerShortcuts()
@@ -213,7 +221,7 @@ final class CommandPalette {
     }
 
     private func noteFront(_ app: NSRunningApplication?) {
-        guard let app, app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
+        guard let app, !isOwnProcess(app.processIdentifier) else { return }
         lastApp = app
     }
 
@@ -272,6 +280,7 @@ final class CommandPalette {
     }
 
     func open(_ scope: CommandPaletteStateMachine.Scope = .everything) {
+        if let bar = SettingsLink.current { return bar.ask(.openPalette(clipboard: scope == .clipboard)) }
         send(.open(scope))
     }
 
@@ -611,7 +620,7 @@ final class CommandPalette {
         launchDelay?.cancel()
         launchDelay = nil
         let front = NSWorkspace.shared.frontmostApplication
-        target = front?.processIdentifier == ProcessInfo.processInfo.processIdentifier
+        target = isOwnProcess(front?.processIdentifier)
             ? lastApp.flatMap { $0.isTerminated ? nil : $0 }
             : front
         let panel = panel ?? CommandPalettePanel(rootView: CommandPaletteView(palette: self))

@@ -2,7 +2,7 @@ import AppKit
 import Observation
 
 /// One coding agent's session, as its hooks report it.
-struct AgentSession: Identifiable, Equatable {
+struct AgentSession: Identifiable, Codable, Equatable, Sendable {
     let id: String
     /// The agent's name, such as Claude Code.
     let agent: String
@@ -43,7 +43,7 @@ struct AgentSession: Identifiable, Equatable {
 }
 
 /// A T3 Code thread that a session's thread delegated, as T3 Code lists it under that thread.
-struct AgentSubthread: Identifiable, Equatable {
+struct AgentSubthread: Identifiable, Codable, Equatable, Sendable {
     let id: String
     var title = ""
     var status = AgentSessionMachine.Status.working
@@ -51,7 +51,7 @@ struct AgentSubthread: Identifiable, Equatable {
 }
 
 /// The app an agent runs in, and its window where the user last prompted the agent, when the workspace manager knows it.
-struct AgentHost: Equatable {
+struct AgentHost: Codable, Equatable, Sendable {
     let pid: pid_t
     let bundleID: String
     /// Its name, such as Terminal or T3 Code.
@@ -94,6 +94,13 @@ final class AgentSessions {
     init(sample sessions: [AgentSession], configuration: AgentsConfiguration) {
         self.sessions = sessions
         self.configuration = configuration
+    }
+
+    /// In Settings: shows the bar's sessions and whether its shortcut is taken.
+    func follow(_ sessions: [AgentSession], configuration: AgentsConfiguration, conflict: String?) {
+        if self.configuration != configuration { self.configuration = configuration }
+        if self.sessions != sessions { self.sessions = sessions }
+        if hotkeyConflict != conflict { hotkeyConflict = conflict }
     }
 
     /// `active` while an Agents widget is on the bar; without one, hooks get no answer and the agents ask as usual.

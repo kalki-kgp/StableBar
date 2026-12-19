@@ -20,7 +20,7 @@ enum ApplicationMoveRelaunch {
 
     static func prepare(_ transaction: ApplicationMoveTransaction, resume: ApplicationMoveResume,
                         store: ApplicationMoveResumeStore = ApplicationMoveResumeStore(),
-                        arguments: [String] = Array(CommandLine.arguments.dropFirst()),
+                        arguments: [String] = Array(CommandLine.arguments.dropFirst()), bar: pid_t = getpid(),
                         spawn: @Sendable (String, [String]) throws -> Void = { try spawnDetached($0, arguments: $1) }) async throws {
         let files = FileManager.default
         let directory = files.temporaryDirectory.appending(path: "StableBar-relaunch-\(UUID().uuidString)")
@@ -33,7 +33,7 @@ enum ApplicationMoveRelaunch {
             try JSONEncoder().encode(plan).write(to: planURL, options: .atomic)
             let identity = try ApplicationBundleIdentity(at: transaction.source)
             try spawn(transaction.source.appending(path: "Contents/MacOS/\(identity.executable)").path,
-                      ["--finish-application-move", planURL.path, String(getpid())])
+                      ["--finish-application-move", planURL.path, String(bar)])
             // Only this user-initiated transition waits; never on the main actor or in steady state.
             for _ in 0..<200 {
                 if files.fileExists(atPath: directory.appending(path: "ready").path) { return }

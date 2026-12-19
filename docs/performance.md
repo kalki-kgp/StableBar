@@ -27,6 +27,10 @@ Switching AeroSpace workspaces once a second for two minutes, the presentation e
 - Scripts and command providers run as their own processes, so their cost isn't in these numbers: a script costs what its command costs, as often as its interval runs it. Scripts and providers pause while the Mac sleeps.
 - Not measured yet: a second display, and memory after a full day; this run lasted 5 hours 25 minutes.
 
+## Settings
+
+Settings runs in a process of its own, so while it's open, Activity Monitor lists StableBar twice. The second one ends when you close the window, and macOS takes back all of its memory; the bar keeps only what it used before. Widget scripts run once, in the bar, and Settings shows what they returned.
+
 ## Measure your own
 
 Find the bar's process ID with `pgrep -x StableBar`, which lists every running bar.

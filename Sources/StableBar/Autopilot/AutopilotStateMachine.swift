@@ -110,6 +110,19 @@ struct AutopilotStateMachine: StateMachine, Equatable {
 
     var runningIDs: [String] { running.map(\.id) }
 
+    /// The reflexes as the bar runs them, for Settings to show; nothing runs here.
+    init(following bar: BarState.Reflexes, reflexes: [AutopilotReflex]) {
+        mode = bar.isOn ? .on : .off
+        self.reflexes = reflexes
+        facts.screenSharing = bar.screenSharing
+        overrides = bar.overrides.mapValues { $0 ? .on : .off }
+        running = bar.running.compactMap { id in reflexes.first { $0.id == id } }
+        profiles = bar.profiles
+        hiddenWidgets = bar.hiddenWidgets
+    }
+
+    init() {}
+
     mutating func handle(_ event: Event) -> [Effect] {
         switch event {
         case let .configure(reflexes, enabled):

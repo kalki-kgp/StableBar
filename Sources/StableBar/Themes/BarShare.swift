@@ -115,7 +115,7 @@ final class BarShareWindow: NSObject, NSWindowDelegate {
         window = nil
         closeDock()
         // Settings keeps StableBar in the Dock while it's open.
-        if store?.widgetScripts.inspectorOpen != true { NSApplication.shared.setActivationPolicy(.accessory) }
+        if store?.widgetScripts.inspectorOpen != true || SettingsHost.isOpen { NSApplication.shared.setActivationPolicy(.accessory) }
     }
 }
 

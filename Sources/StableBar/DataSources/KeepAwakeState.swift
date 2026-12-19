@@ -11,19 +11,19 @@ struct KeepAwakeState: StateMachine, Equatable {
         var onPowerOnly = false
     }
 
-    struct App: Equatable, Sendable {
+    struct App: Codable, Equatable, Sendable {
         let pid: pid_t
         let name: String
     }
 
     /// When it stops keeping the Mac awake.
-    enum Until: Equatable, Sendable {
+    enum Until: Codable, Equatable, Sendable {
         case minutes(Int)
         case turnedOff
         case appQuits(App)
     }
 
-    enum Mode: Equatable, Sendable {
+    enum Mode: Codable, Equatable, Sendable {
         case off
         /// On as `Until` says, until `end` for minutes.
         case on(Until, end: Date?)
@@ -60,8 +60,9 @@ struct KeepAwakeState: StateMachine, Equatable {
     private(set) var onPower = true
     private(set) var holding: Hold?
 
-    init(options: Options = Options()) {
+    init(options: Options = Options(), mode: Mode = .off) {
         self.options = options
+        self.mode = mode
     }
 
     /// The minutes left at `date`, rounded up, while it's on for a number of minutes.

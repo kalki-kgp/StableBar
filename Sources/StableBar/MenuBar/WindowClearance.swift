@@ -183,7 +183,7 @@ final class WindowClearance: NSObject {
         }
         guard displays.contains(where: { !$0.autoHides }) else { return nil }
         let pids = NSWorkspace.shared.runningApplications.filter {
-            $0.activationPolicy == .regular && !$0.isHidden && $0.processIdentifier != ProcessInfo.processInfo.processIdentifier
+            $0.activationPolicy == .regular && !$0.isHidden && !isOwnProcess($0.processIdentifier)
         }.map(\.processIdentifier)
         let windows = try? await BlockingWork.run {
             pids.flatMap { pid in
@@ -268,7 +268,7 @@ final class WindowClearance: NSObject {
             return
         }
         let pid = app.processIdentifier
-        guard app.activationPolicy == .regular, pid != ProcessInfo.processInfo.processIdentifier else { return }
+        guard app.activationPolicy == .regular, !isOwnProcess(pid) else { return }
         if var application = applications[pid] {
             if !application.registeredNotifications {
                 application.registeredNotifications = registerApplicationNotifications(for: application)
@@ -295,7 +295,7 @@ final class WindowClearance: NSObject {
     @objc private func applicationsChanged() {
         guard permissionTimer != nil, isTrusted else { return }
         let running = NSWorkspace.shared.runningApplications.filter {
-            keepsWindowsClear && $0.activationPolicy == .regular && $0.processIdentifier != ProcessInfo.processInfo.processIdentifier
+            keepsWindowsClear && $0.activationPolicy == .regular && !isOwnProcess($0.processIdentifier)
         }
         let runningPIDs = Set(running.map(\.processIdentifier))
         for (pid, application) in applications where !runningPIDs.contains(pid) {

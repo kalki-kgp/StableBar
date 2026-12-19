@@ -28,6 +28,12 @@ final class MenuBarAppearance: NSObject {
         windowChanged()
     }
 
+    /// In Settings: the bar, which has the status item macOS draws these looks on, passes them on.
+    func follow(_ dark: [Int: Bool]) {
+        let next: [Int: ColorScheme] = dark.mapValues { $0 ? .dark : .light }
+        if schemes != next { schemes = next }
+    }
+
     func record(_ appearance: NSAppearance, on displayID: Int) {
         let next: ColorScheme = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .dark : .light
         if schemes[displayID] != next { schemes[displayID] = next }

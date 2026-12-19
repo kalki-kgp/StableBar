@@ -31,6 +31,8 @@ enum LaunchCommand {
     case finishApplicationMove(URL, pid_t)
     /// Started by each bar, not by hand: opens the bar again once it ends without quitting, see `CrashRelaunch`.
     case relaunchAfterCrash(URL)
+    /// Started by the bar, not by hand: Settings in a process of its own, see `SettingsHost`.
+    case settingsProcess(URL)
     case version
     case help
 
@@ -253,6 +255,8 @@ enum LaunchCommand {
             self = .finishApplicationMove(URL(filePath: arguments[1]), bar)
         case "--relaunch-after-crash" where arguments.count == 1:
             self = .relaunchAfterCrash(url)
+        case "--settings-process" where arguments.count == 1:
+            self = .settingsProcess(url)
         case "--version" where arguments.count == 1:
             self = .version
         case "--help" where arguments.count == 1:

@@ -67,7 +67,7 @@ final class AppFullScreen {
     /// The displays, in window-list coordinates, that a visible window of `frontApp` covers whole.
     nonisolated static func coveredDisplays(windows: [[String: Any]], frontApp: pid_t?,
                                             displays: [CGDirectDisplayID: CGRect]) -> Set<CGDirectDisplayID> {
-        guard let frontApp, frontApp != ProcessInfo.processInfo.processIdentifier else { return [] }
+        guard let frontApp, !isOwnProcess(frontApp) else { return [] }
         var covered: Set<CGDirectDisplayID> = []
         for window in windows {
             guard (window[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == frontApp,

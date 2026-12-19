@@ -277,7 +277,10 @@ struct DiagnosticsView: View {
                 if case let .accessNeeded(permission) = status {
                     SourcePermissionList(permissions: [permission])
                     if permission == .accessibility {
-                        Button("Check access", action: store.appMenu.refresh)
+                        Button("Check access") {
+                            store.appMenu.refresh()
+                            SettingsLink.current?.ask(.checkAccess)
+                        }
                     }
                 } else if let updated = script?.diagnostics.lastUpdated {
                     LabeledContent("Last successful update", value: updated.formatted(date: .abbreviated, time: .standard))
@@ -307,7 +310,7 @@ struct DiagnosticsView: View {
                     }
                 }
                 if widget.content == .workspaces {
-                    Button("Reconnect workspaces", action: store.workspaceStore.reconnect)
+                    Button("Reconnect workspaces", action: reconnectWorkspaces(store))
                 }
                 if let notice { Text(notice).font(.callout).foregroundStyle(.secondary) }
             } header: {
@@ -365,7 +368,7 @@ struct DiagnosticsView: View {
                 }
                 TextField("Event name", text: $event)
                 Button("Broadcast event to subscribers") {
-                    store.widgetScripts.refreshScripts(for: event)
+                    if let bar = SettingsLink.current { bar.ask(.broadcast(event)) } else { store.widgetScripts.refreshScripts(for: event) }
                     notice = "Broadcast “\(event)” to all subscribed widgets and data sources."
                 }
                 .disabled(event.isEmpty)
@@ -422,7 +425,7 @@ struct DiagnosticsView: View {
     private func captureSnapshot() {
         snapshotTask = Task {
             do {
-                let value = try store.snapshot(id: selectedID)
+                let value = if let bar = SettingsLink.current { try await bar.snapshot(id: selectedID) } else { try store.snapshot(id: selectedID) }
                 let text = try await Task.detached(priority: .utility) {
                     let encoder = JSONEncoder()
                     encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]

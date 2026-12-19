@@ -45,6 +45,7 @@ final class PackageLibrary {
     var notifiesAboutUpdates: Bool {
         didSet {
             preferences.set(notifiesAboutUpdates, forKey: "notifyPackageUpdates")
+            if let bar = SettingsLink.current { return bar.ask(.packagesChanged) }
             if notifiesAboutUpdates { startUpdateChecks() } else { stopUpdateChecks() }
         }
     }
@@ -54,6 +55,7 @@ final class PackageLibrary {
     @ObservationIgnored private var configuredSources: [PackageSource]?
     private var selectionRequest = 0
     private(set) var installed: [WidgetPackageManifest] = []
+    @ObservationIgnored private var hasReadInstalled = false
     private(set) var entries: [PackageIndex.Entry] = []
     /// The Store, then the private sources, as the client had them when the Store last loaded.
     private(set) var sources: [PackageSource] = [.store]
@@ -92,6 +94,14 @@ final class PackageLibrary {
         self.preferences = preferences
         notifiesAboutUpdates = preferences.object(forKey: "notifyPackageUpdates") as? Bool ?? true
         dismissedUpdates = Set(preferences.stringArray(forKey: "dismissedPackageUpdates") ?? [])
+    }
+
+    /// In the bar: reads the packages and preferences again after Settings changed them.
+    func followSettings() async {
+        let notifies = preferences.object(forKey: "notifyPackageUpdates") as? Bool ?? true
+        if notifies != notifiesAboutUpdates { notifiesAboutUpdates = notifies }
+        await loadInstalled()
+        await loadStore()
     }
 
     func startUpdateChecks() {
@@ -433,8 +443,11 @@ final class PackageLibrary {
 
     private func reloadInstalled() async throws {
         let manifests = try await client.installed(), records = try await client.records()
+        let changed = hasReadInstalled && (installed.map(\.versionKey) != manifests.map(\.versionKey) || self.records != records)
+        hasReadInstalled = true
         installed = manifests
         self.records = records
+        if changed { SettingsLink.current?.ask(.packagesChanged) }
     }
 
     func loadStore(reload: Bool = false) async {

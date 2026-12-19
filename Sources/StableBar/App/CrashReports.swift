@@ -56,18 +56,28 @@ final class CrashReports {
         quitGeneration += 1
         quitHistory.remove(quit)
         quits.removeAll { $0.id == quit.id }
+        SettingsLink.current?.ask(.crashReportsChanged)
     }
 
     func markSeen() {
         guard let newest = reports.first?.date, newest > seenThrough else { return }
         seenThrough = newest
         defaults.set(newest, forKey: "crashReportsSeenThrough")
+        SettingsLink.current?.ask(.crashReportsChanged)
     }
 
     /// Hides a crash from the list. The macOS report stays.
     func dismiss(_ report: CrashReport) {
         setDismissed(dismissed.union([report.id]))
         update()
+        SettingsLink.current?.ask(.crashReportsChanged)
+    }
+
+    /// In the bar: reads what's been seen and dismissed in Settings.
+    func followSettings() async {
+        seenThrough = defaults.object(forKey: "crashReportsSeenThrough") as? Date ?? .distantPast
+        dismissed = Set(defaults.stringArray(forKey: "dismissedCrashReports") ?? [])
+        await refresh()
     }
 
     private func setDismissed(_ ids: Set<String>) {

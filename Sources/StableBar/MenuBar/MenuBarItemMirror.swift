@@ -24,6 +24,17 @@ final class MenuBarItemMirror {
         self.readAttribute = readAttribute
     }
 
+    var shared: [String: MenuBarItemCopy] {
+        images.compactMapValues { item in
+            item.image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+                .flatMap { NSBitmapImageRep(cgImage: $0).representation(using: .png, properties: [:]) }
+                .map { MenuBarItemCopy(png: $0, width: item.image.size.width, height: item.image.size.height, isTemplate: item.isTemplate) }
+        }
+    }
+
+    /// In Settings: shows the bar's copies, so the menu bar is copied once.
+    func follow(_ copies: [String: MenuBarItemCopy]) { images = copies.compactMapValues(MenuBarItemImage.init) }
+
     private func perform(_ effects: [MenuBarMirrorRefresh.Effect], copied: [String: MenuBarItemImage] = [:]) {
         for effect in effects {
             switch effect {
@@ -188,6 +199,13 @@ struct MenuBarItemImage: Equatable {
     init?(copying source: CGImage, scale: CGFloat) {
         guard let processed = ProcessedMenuBarItemImage(copying: source, scale: scale) else { return nil }
         self.init(processed)
+    }
+
+    init?(_ copy: MenuBarItemCopy) {
+        guard let image = NSBitmapImageRep(data: copy.png)?.cgImage else { return nil }
+        self.image = NSImage(cgImage: image, size: NSSize(width: copy.width, height: copy.height))
+        self.image.isTemplate = copy.isTemplate
+        pixels = copy.png
     }
 
     fileprivate init(_ processed: ProcessedMenuBarItemImage) {

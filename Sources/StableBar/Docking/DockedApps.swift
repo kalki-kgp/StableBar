@@ -484,7 +484,7 @@ final class DockedApps {
                     if result.succeeded, lostFocusDuringReveal,
                        let pid = result.pid,
                        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier,
-                       front != pid, front != ProcessInfo.processInfo.processIdentifier {
+                       front != pid, !isOwnProcess(front) {
                         self?.send(.appActivated(isDockedApp: false), to: id)
                     } else {
                         self?.othersGiveWay(to: id)
@@ -1815,7 +1815,7 @@ final class DockedApps {
             guard case .revealing = machine.mode else { return false }
             return Self.running(machine.settings)?.processIdentifier == pid
         }
-        let own = pid == ProcessInfo.processInfo.processIdentifier
+        let own = isOwnProcess(pid)
         let isPermissionPrompt = pid.flatMap { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier }
             .map(AppWatcher.permissionPrompts.contains) == true
         let anyTucking = machines.values.contains { if case .tucking = $0.mode { true } else { false } }

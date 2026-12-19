@@ -342,7 +342,7 @@ final class DockStation {
             guard (info[kCGWindowLayer as String] as? Int) == 0, (info[kCGWindowAlpha as String] as? Double ?? 1) > 0,
                   let bounds = info[kCGWindowBounds as String] as? NSDictionary,
                   let frame = CGRect(dictionaryRepresentation: bounds), frame.contains(point) else { continue }
-            guard let pid = info[kCGWindowOwnerPID as String] as? Int32, pid != excluded,
+            guard let pid = info[kCGWindowOwnerPID as String] as? Int32, pid != excluded, !isOwnProcess(pid),
                   let id = info[kCGWindowNumber as String] as? Int else { return nil }
             return WindowDockStateMachine.Window(id: id, pid: pid, frame: frame)
         }

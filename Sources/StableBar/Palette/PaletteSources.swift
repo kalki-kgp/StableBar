@@ -439,9 +439,8 @@ enum PaletteSources {
     }
 
     private static func runningApps() -> [NSRunningApplication] {
-        let own = ProcessInfo.processInfo.processIdentifier
         return NSWorkspace.shared.runningApplications
-            .filter { $0.activationPolicy == .regular && $0.processIdentifier != own && $0.localizedName != nil }
+            .filter { $0.activationPolicy == .regular && !isOwnProcess($0.processIdentifier) && $0.localizedName != nil }
     }
 
     /// The running apps, each focusing its one window when `window` gives it, found by its title too.

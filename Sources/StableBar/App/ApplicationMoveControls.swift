@@ -14,8 +14,14 @@ final class ApplicationMoveController {
     init(isInApplications: Bool = appIsInApplications(), mover: ApplicationMover = ApplicationMover(),
          error: String? = nil,
          relaunch: @escaping @Sendable (ApplicationMoveTransaction, ApplicationMoveResume) async throws -> Void = {
-             try await ApplicationMoveRelaunch.prepare($0, resume: $1)
-         }, quit: @escaping () -> Void = { QuitLog.quit(.applicationMove) }) {
+             if let bar = await SettingsLink.current {
+                 try await ApplicationMoveRelaunch.prepare($0, resume: $1, arguments: bar.arguments, bar: bar.process)
+             } else {
+                 try await ApplicationMoveRelaunch.prepare($0, resume: $1)
+             }
+         }, quit: @escaping () -> Void = {
+             if let bar = SettingsLink.current { bar.ask(.quit(.applicationMove)) } else { QuitLog.quit(.applicationMove) }
+         }) {
         self.isInApplications = isInApplications
         self.mover = mover
         self.error = error

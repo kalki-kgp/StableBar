@@ -147,6 +147,14 @@ struct StableBarApp {
                     exit(0)
                 }
                 dispatchMain()
+            case let .settingsProcess(url):
+                guard let delegate = SettingsProcess(configurationURL: url) else {
+                    throw CommandFailure(message: "The bar opens Settings. Run StableBar --customize.")
+                }
+                let app = NSApplication.shared
+                app.delegate = delegate
+                app.setActivationPolicy(.accessory)
+                withExtendedLifetime(delegate) { app.run() }
             case .version:
                 print("StableBar \(MacFacts.version)")
             case .help:
@@ -325,6 +333,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let applicationMoveResume = ApplicationMoveLaunchResume()
     private lazy var setup = SetupWindow(launchResume: applicationMoveResume)
     private lazy var customization = CustomizationWindow(launchResume: applicationMoveResume)
+    private var settingsHost: SettingsHost?
     private let themeTrial = ThemeTrialPanel()
     private let editingControls = BarEditControls()
     private let editingKeyboard = BarEditingKeyboard()
@@ -405,12 +414,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             case .showCrashes: self?.showCrashes()
             case .customizePackages:
                 guard let self else { return }
-                customization.show(store: store, section: .packages)
+                openSettings(SettingsTarget(section: CustomizationSection.packages.rawValue))
             case let .customizeItem(target):
                 guard let self else { return }
                 switch target {
-                case let .widget(id): customization.show(store: store, widgetID: id)
-                case let .group(group): customization.show(store: store, groupID: group)
+                case let .widget(id): openSettings(SettingsTarget(widget: id))
+                case let .group(group): openSettings(SettingsTarget(group: group))
                 }
             case let .tryThemes(displayID):
                 let screens = NSScreen.screens
@@ -471,7 +480,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if let kind = applicationMoveResume.pendingKind {
                 switch kind {
                 case .setup: openSetup(reopened: false)
-                case .settings: customization.show(store: store, section: .general)
+                case .settings:
+                    openSettings(SettingsTarget(section: CustomizationSection.general.rawValue,
+                                                moveFailure: applicationMoveResume.take(for: .settings)?.failure))
                 }
             } else if !applicationMoveResume.wasResuming, SetupProgress.opensAtLaunch(in: .standard) { openSetup(reopened: false) }
             await store.crashReports.refresh()
@@ -763,16 +774,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         error.count > 32 ? String(error.prefix(32)) + "…" : error
     }
 
-    @objc private func showCustomization() { customization.show(store: store) }
-    @objc private func showCrashes() { customization.showCrashes(store: store) }
-    @objc func showFeedback() { customization.showFeedback(store: store) }
-    @objc private func showHelp() { customization.show(store: store, section: .help) }
-    @objc func showStatus() { customization.showStatus(store: store) }
-    @objc func getWidgets() {
-        customization.editor?.selectedPackageID = nil
-        customization.show(store: store)
-        customization.editor?.showSetting(.store)
+    @objc private func showCustomization() { openSettings(SettingsTarget()) }
+    @objc private func showCrashes() { openSettings(SettingsTarget(page: .crashes)) }
+    @objc func showFeedback() { openSettings(SettingsTarget(page: .feedback)) }
+    @objc private func showHelp() { openSettings(SettingsTarget(section: CustomizationSection.help.rawValue)) }
+    @objc func showStatus() { openSettings(SettingsTarget(page: .status)) }
+
+    /// Opens Settings in a process of its own, so its memory goes back to macOS once it's closed. A build that isn't an
+    /// app, as tests run, can't start one, and Sparkle's updater works only in the bar, so those open it here.
+    private func openSettings(_ target: SettingsTarget) {
+        if let settingsHost { return settingsHost.show(target) }
+        if Bundle.main.bundleURL.pathExtension == "app", store.update == nil, let executable = Bundle.main.executableURL {
+            do {
+                settingsHost = try SettingsHost(store: store, target: target, executable: executable, openSetup: { [weak self] in self?.showSetup() },
+                                                closed: { [weak self] in self?.settingsHost = nil })
+                return
+            } catch { FileHandle.standardError.write(Data("StableBar: Settings opens in the bar's process: \(errorMessage(error))\n".utf8)) }
+        }
+        switch target.page {
+        case .crashes: customization.showCrashes(store: store)
+        case .feedback: customization.showFeedback(store: store)
+        case .status: customization.showStatus(store: store)
+        case .store:
+            customization.editor?.selectedPackageID = nil
+            customization.show(store: store)
+            customization.editor?.showSetting(.store)
+        case nil:
+            let section = target.links.isEmpty ? target.section.flatMap(CustomizationSection.init(rawValue:)) : store.receive(target.links)
+            customization.show(store: store, widgetID: target.widget, groupID: target.group, section: section)
+        }
     }
+    @objc func getWidgets() { openSettings(SettingsTarget(page: .store)) }
     @objc private func editBar() { store.barEditing.toggle() }
     @objc private func openPalette() { CommandPalette.shared.open() }
     @objc private func toggleBar() { hidesBar.toggle() }
@@ -811,8 +843,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// `stablebar://add-source` opens Settings › Store with the Add source form filled in, and `stablebar://package`
     /// opens it on a package; nothing is added until the user confirms.
     func application(_ application: NSApplication, open urls: [URL]) {
-        guard let section = store.receive(urls) else { return }
-        customization.show(store: store, section: section)
+        openSettings(SettingsTarget(links: urls))
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -837,6 +868,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         CrashRelaunch.quitting()
+        settingsHost?.close()
         store.update?.stop()
         editingKeyboard.stop()
         editingControls.close()

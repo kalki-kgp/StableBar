@@ -36,6 +36,12 @@ final class KeepAwake {
         if case let .appQuits(app) = until, NSRunningApplication(processIdentifier: app.pid)?.isTerminated != false { handle(.appQuit(app.pid)) }
     }
     func turnOff() { handle(.turnOff) }
+
+    /// In Settings: shows how the bar keeps the Mac awake, without holding an assertion of its own.
+    func follow(_ mode: KeepAwakeState.Mode) {
+        acts = false
+        if state.mode != mode { state = KeepAwakeState(options: state.options, mode: mode) }
+    }
     func setOptions(_ options: KeepAwakeState.Options) { handle(.setOptions(options)) }
 
     private func handle(_ event: KeepAwakeState.Event) {

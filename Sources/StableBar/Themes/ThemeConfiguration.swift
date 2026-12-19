@@ -43,7 +43,7 @@ final class ConfigurationReferenceExpansionBudget: Sendable {
     }
 }
 
-struct ConfigurationContext: Sendable, Equatable {
+struct ConfigurationContext: Codable, Sendable, Equatable {
     var appearance = "light"
     var onBattery = false
     var displayCount = 1

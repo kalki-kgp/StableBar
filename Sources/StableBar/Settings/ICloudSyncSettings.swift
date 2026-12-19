@@ -69,7 +69,8 @@ struct ICloudSyncSettings: View {
             }
             working = false
             refresh()
-            NotificationCenter.default.post(name: RuntimeControl.configurationFolderMoved, object: nil)
+            if let bar = SettingsLink.current { bar.ask(.folderMoved) }
+            else { NotificationCenter.default.post(name: RuntimeControl.configurationFolderMoved, object: nil) }
             store.reloadMovedFolder()
         }
     }

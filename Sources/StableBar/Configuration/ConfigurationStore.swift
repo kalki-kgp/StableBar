@@ -13,6 +13,12 @@ final class ConfigurationStore {
     var screenSetup: ScreenSetup?
     var sessionEdits: [ConfigurationEdit] = []
     private(set) var customizationEdits: [ConfigurationEdit] = []
+    /// The change being made in the other process, Settings or the bar, shown here until that one saves it.
+    private var otherPending: [ConfigurationEdit] = []
+    /// Counts the saves here, so the other process reads the files at once instead of waiting for its watcher.
+    private var saves = 0
+    /// In Settings, the situation as the bar sees it, so both use the same profiles.
+    @ObservationIgnored var barContext: ConfigurationContext?
     private var customizationBase: (Configuration, ConfigurationLoader)?
     private var customizationPreview: (data: Data, configuration: Configuration, loader: ConfigurationLoader)?
     var themesDirectory: URL? { configurationLoader.themesDirectory }
@@ -96,7 +102,7 @@ final class ConfigurationStore {
 
     func refreshContext(_ next: ConfigurationContext? = nil) {
         guard let store else { return }
-        var next = next ?? SystemContext.current(checking: store.profiles.filter(\.enabled))
+        var next = next ?? barContext ?? SystemContext.current(checking: store.profiles.filter(\.enabled))
         next.autopilotProfiles = Autopilot.shared.profiles
         // A theme on trial brings profiles of its own.
         let reload = configurationLoader.profilesMayChange(from: context, to: next)
@@ -114,13 +120,14 @@ final class ConfigurationStore {
             do {
                 try await Task.sleep(for: .milliseconds(150))
                 guard configurationWatcher.generation == generation else { return }
-                reloadConfiguration()
+                readConfiguration(leavingEditMode: true)
             } catch {}
         }
     }
 
     func reloadConfiguration() {
         readConfiguration(leavingEditMode: true)
+        saves += 1
     }
 
     func previewProfile(_ name: String?) {
@@ -135,7 +142,7 @@ final class ConfigurationStore {
         if !profilesChange { compositions.forget() }
         customizationPreview = nil
         // This reads no file: a change to them reaches the bar, and the undo history, through the watcher's reload.
-        if profilesChange, customizationEdits.isEmpty, sessionEdits.isEmpty, let composed = compositions.composition(for: context),
+        if profilesChange, customizationEdits.isEmpty, sessionEdits.isEmpty, otherPending.isEmpty, let composed = compositions.composition(for: context),
            composed.loader.dependencies == configurationWatcher.urls {
             configurationLoader = composed.loader
             apply(composed.configuration, profilesChange: true)
@@ -151,6 +158,10 @@ final class ConfigurationStore {
                 let data = try customizationData(edits, editing: Data(contentsOf: configurationURL))
                 let (preview, loader) = try configurationReplayingSession(over: data)
                 customizationEdits = edits
+                configurationLoader = loader
+                next = preview
+            } else if !otherPending.isEmpty, let (preview, loader) = try? configurationReplayingSession(
+                over: customizationData(otherPending, editing: Data(contentsOf: configurationURL))) {
                 configurationLoader = loader
                 next = preview
             } else if sessionEdits.isEmpty {
@@ -240,6 +251,7 @@ final class ConfigurationStore {
         let next = try loader.load(configurationURL, data: data, context: context)
         if persist {
             try writeConfiguration(configurationData(root, editing: Data(contentsOf: configurationURL), savedBy: release), to: configurationURL)
+            saves += 1
         }
         sessionEdits = persist ? [] : allEdits
         configurationLoader = loader
@@ -349,6 +361,66 @@ final class ConfigurationStore {
 
     var profileFiles: [String: Set<String>] { configurationLoader.profileFiles }
 
+    /// What this process shows besides the saved files, for the other one to show too.
+    var sharedDisplay: SharedDisplay {
+        SharedDisplay(place: SharedDisplay.Place(setup: screenSetup?.fileName, file: configurationURL, previewProfile: configurationLoader.previewProfile,
+                                                 editingProfile: store?.customizationHistory.editingProfile),
+                      pending: customizationEdits.map(SharedEdit.init),
+                      draft: customizationEdits.isEmpty ? nil : customizationPreview?.data, session: sessionEdits.map(SharedEdit.init),
+                      trial: triedTheme.map { SharedDisplay.Trial(directory: $0.choice.directory, isBundled: $0.choice.isBundled,
+                                                                  edits: $0.edits.map(SharedEdit.init)) },
+                      saves: saves)
+    }
+
+    /// Shows what the other process does. It takes only what changed there since `previous`, so a change made here at the
+    /// same time stays. The bar `follows` the place Settings edits; Settings keeps its own.
+    func adopt(_ next: SharedDisplay, after previous: SharedDisplay?, history: SharedHistory? = nil, followsPlace: Bool) {
+        guard let store else { return }
+        if followsPlace, next.place != previous?.place {
+            screenSetup = next.place.setup.flatMap(ScreenSetup.init(fileName:)) ?? screenSetup
+            if next.place.file != configurationURL {
+                flushCustomization()
+                store.customizationHistory.reset()
+                configurationURL = next.place.file
+            }
+            configurationLoader.previewProfile = next.place.previewProfile
+            store.customizationHistory.editingProfile = next.place.editingProfile
+        }
+        otherPending = next.pending.map(\.original)
+        var last = previous
+        last?.pending = next.pending
+        last?.draft = next.draft
+        // While a slider moves only its edit changes, so reading the files once keeps the bar right behind it.
+        if last == next, history == nil, let draft = next.draft, customizationEdits.isEmpty,
+           let (preview, loader) = try? configurationReplayingSession(over: draft) {
+            configurationLoader = loader
+            apply(preview)
+            if loader.dependencies != configurationWatcher.urls { configurationWatcher.watch(loader.dependencies) }
+            return
+        }
+        if let history { store.customizationHistory.adopt(history) }
+        if next.session != previous?.session { sessionEdits = next.session.map(\.original) }
+        if next.trial != previous?.trial {
+            triedTheme = next.trial.flatMap { trial in
+                (try? WidgetPackageStore(directory: trial.directory).manifest(at: trial.directory)).map {
+                    (ThemeChoice(manifest: $0, directory: trial.directory, isBundled: trial.isBundled), trial.edits.map(\.original), configurationLoader)
+                }
+            }
+        }
+        readConfiguration(leavingEditMode: false)
+    }
+
+    /// Goes back to the connected screens' bar as saved, after Settings closed or ended without saying so.
+    func stopFollowing(_ last: SharedDisplay?) {
+        otherPending = []
+        if last?.trial != nil { triedTheme = nil }
+        configurationLoader.previewProfile = nil
+        store?.customizationHistory.editingProfile = nil
+        screenSetup = ScreenSetup(NSScreen.screens.map(BarDisplay.init))
+        let url = barURL(for: screenSetup!)
+        if url != configurationURL { showBar(at: url) } else { readConfiguration(leavingEditMode: false) }
+    }
+
     func customizationProfiles(includingPending: Bool = true) throws -> [ConfigurationProfile] {
         let root = try editedDocument([], replaying: includingPending ? customizationEdits : [])
         var loader = configurationLoader
@@ -367,8 +439,8 @@ final class ConfigurationStore {
         if customizationEdits.isEmpty { customizationBase = try configurationReplayingSession(over: original) }
         customizationEdits = edits
         configurationLoader = loader
-        apply(next)
         customizationPreview = (data, next, loader)
+        apply(next)
         configurationWatcher.watch(loader.dependencies)
     }
 
@@ -400,6 +472,7 @@ final class ConfigurationStore {
             throw CommandFailure(message: "The configuration file changed. Try your change again.")
         }
         try writeConfiguration(data, to: configurationURL)
+        saves += 1
         customizationEdits = []
         customizationBase = nil
         customizationPreview = nil

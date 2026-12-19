@@ -4,6 +4,8 @@ import Observation
 @MainActor @Observable
 final class ConfigurationHistory {
     struct Step {
+        /// The same in the bar and in Settings, which keep one history.
+        var id = UUID()
         let before: Data
         let after: Data
         let profile: String?
@@ -266,6 +268,14 @@ final class ConfigurationHistory {
         redoSteps.removeAll()
         if hadHistory { notice = "Undo history was cleared because the configuration file changed outside Settings." }
         return hadHistory
+    }
+
+    /// Takes the history as the other process, the bar or Settings, changed it along with the file.
+    func adopt(_ change: SharedHistory) {
+        undoSteps = undoSteps.prefix(change.undoKept) + change.undo.map(\.original)
+        redoSteps = redoSteps.prefix(change.redoKept) + change.redo.map(\.original)
+        lastFile = (store?.configurationStore.configurationURL).flatMap { try? Data(contentsOf: $0) }
+        notice = nil
     }
 
     func clearNotice() { notice = nil }

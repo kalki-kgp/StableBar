@@ -50,8 +50,11 @@ final class UninstallController {
         case let .run(steps):
             // Stopped widgets and update checks can't write back the caches and preferences the steps remove.
             store?.update?.stop()
-            store?.stop()
-            Task { send(.ranSteps(await Uninstall.run(steps, perform: UninstallSystem.perform))) }
+            Task {
+                await SettingsLink.current?.quitBar(.uninstall)
+                store?.stop()
+                send(.ranSteps(await Uninstall.run(steps, perform: UninstallSystem.perform)))
+            }
         case .startFinish:
             do {
                 try UninstallSystem.finishAfterQuit()

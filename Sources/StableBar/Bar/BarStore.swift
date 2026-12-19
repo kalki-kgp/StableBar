@@ -154,7 +154,7 @@ final class BarStore: NSObject {
             self.managesConnections = true
             self.appWatcher.readAppMenu()
             self.appWatcher.readMenuBarItems()
-            self.appMenu.mirror.references = next.liveMenuBarItems
+            if SettingsLink.current == nil { self.appMenu.mirror.references = next.liveMenuBarItems }
             self.barPresentation.preparePresentations()
         }
         if let animation = BarStore.profileChangeAnimation(next.bar, profilesChange: profilesChange, editing: barEditing.isActive,
@@ -299,6 +299,7 @@ extension BarStore {
     }
 
     func bugReport() async -> BugReport {
-        await BugReport.gather(configuration: configurationStore.configurationURL, live: liveReport(), path: shellEnvironment.withLock { $0["PATH"] ?? "" })
+        let live = if let bar = SettingsLink.current { await bar.report() } else { Optional(liveReport()) }
+        return await BugReport.gather(configuration: configurationStore.configurationURL, live: live, path: shellEnvironment.withLock { $0["PATH"] ?? "" })
     }
 }

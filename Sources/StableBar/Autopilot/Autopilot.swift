@@ -46,6 +46,18 @@ final class Autopilot {
         machine = AutopilotStateMachine(sample: configuration.allReflexes, enabled: configuration.enabled)
     }
 
+    var shared: BarState.Reflexes {
+        BarState.Reflexes(isOn: isOn, screenSharing: screenSharing, running: machine.runningIDs, overrides: machine.overrides.mapValues { $0 == .on },
+                          hiddenWidgets: machine.hiddenWidgets, profiles: machine.profiles)
+    }
+
+    /// In Settings: shows the reflexes the bar runs.
+    func follow(_ bar: BarState.Reflexes, configuration: AutopilotConfiguration) {
+        if self.configuration != configuration { self.configuration = configuration }
+        let next = AutopilotStateMachine(following: bar, reflexes: configuration.allReflexes)
+        if machine != next { machine = next }
+    }
+
     func hides(_ widget: String) -> Bool { machine.hiddenWidgets.contains(widget) }
 
     func configure(_ configuration: AutopilotConfiguration, audio: AudioConfiguration) {
@@ -118,12 +130,14 @@ final class Autopilot {
     @discardableResult
     func toggle(_ id: String) -> Bool {
         guard reflex(id) != nil else { return false }
+        if let bar = SettingsLink.current { bar.ask(.toggleReflex(id)); return true }
         perform(machine.handle(.toggle(id)), announce: hasConfigured)
         return true
     }
 
     /// Tells Autopilot the screen is shared, since macOS doesn't tell other apps.
     func setScreenSharing(_ sharing: Bool) {
+        if let bar = SettingsLink.current { return bar.ask(.shareScreen(sharing)) }
         sensors.screenSharing = sharing
         sense(announce: hasConfigured)
         CommandPalette.shared.reloadClipboard()

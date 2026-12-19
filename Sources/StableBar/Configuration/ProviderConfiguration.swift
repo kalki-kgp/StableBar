@@ -215,7 +215,7 @@ enum InputSourceLabel: String, Decodable, Sendable {
     case language, icon
 }
 
-struct ScriptDiagnostics: Codable, Sendable {
+struct ScriptDiagnostics: Codable, Equatable, Sendable {
     var running = false
     var suspended = false
     var lastEvent: String?

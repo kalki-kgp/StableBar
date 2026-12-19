@@ -253,7 +253,7 @@ enum UninstallSystem {
         let commands = CommandLineTool.installedScripts(path: shellEnvironment.withLock { $0["PATH"] })
         let status = SMAppService.mainApp.status
         return UninstallSnapshot(
-            running: otherCopies().count,
+            running: otherCopies().filter { !isOwnProcess($0.processIdentifier) }.count,
             menuBarHides: MenuBarAutoHide.isOn(),
             turnedOnMenuBarAutoHide: MenuBarAutoHide.turnedOnByStableBar(),
             opensAtLogin: status == .enabled || status == .requiresApproval,

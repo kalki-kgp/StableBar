@@ -97,7 +97,8 @@ final class AudioMixer {
     /// Follows CoreAudio from the first call, and checks the permission again on each, since the person can change it
     /// in System Settings.
     func start() {
-        guard follows, Self.isAvailable else { return }
+        // The bar's mixer sets each app's volume. A second one, in Settings, would set it twice.
+        guard follows, Self.isAvailable, SettingsLink.current == nil else { return }
         checkPermission()
         guard reader == nil else { return }
         reader = MixerReader { [weak self] found in
@@ -155,6 +156,7 @@ final class AudioMixer {
 
     /// Asks for System Audio Recording, which ducking and rewind need, without changing an app.
     func requestPermission() {
+        if let bar = SettingsLink.current { return bar.ask(.requestSoundPermission) }
         guard follows, Self.isAvailable else { return }
         start()
         perform(state.handle(.requestPermission))
@@ -487,12 +489,11 @@ private final class MixerReader: @unchecked Sendable {
         let system = AudioObjectID(kAudioObjectSystemObject)
         let objects = AudioMonitor.objects(of: system, at: Self.address(kAudioHardwarePropertyProcessObjectList))
         if objects != processes { watch(objects) }
-        let own = ProcessInfo.processInfo.processIdentifier
         let clients: [MixerState.Client] = objects.compactMap { object in
             var pid: pid_t = 0
             var size = UInt32(MemoryLayout<pid_t>.size)
             var address = Self.address(kAudioProcessPropertyPID)
-            guard AudioObjectGetPropertyData(object, &address, 0, nil, &size, &pid) == noErr, pid != own else { return nil }
+            guard AudioObjectGetPropertyData(object, &address, 0, nil, &size, &pid) == noErr, !isOwnProcess(pid) else { return nil }
             let name = NSRunningApplication(processIdentifier: pid)?.localizedName ?? Self.processName(pid)
             let bundleID = AudioMonitor.string(of: object, at: Self.address(kAudioProcessPropertyBundleID)).flatMap { $0.isEmpty ? nil : $0 } ?? name
             return MixerState.Client(object: object, bundleID: bundleID, name: name,

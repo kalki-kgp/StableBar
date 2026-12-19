@@ -1,7 +1,7 @@
 import Foundation
 
 /// A strip the contextual HUD shows: a rule's buttons, or an override strip.
-struct ContextualHUDStrip: Equatable, Sendable {
+struct ContextualHUDStrip: Codable, Equatable, Sendable {
     let id: String
     var title: String?
     let items: [ContextualHUDItem]
@@ -65,6 +65,11 @@ struct ContextualHUDStateMachine: StateMachine, Equatable {
     var strip: ContextualHUDStrip? {
         if case let .showing(strip) = mode { strip } else { nil }
     }
+
+    /// In Settings: shows the strip the bar shows.
+    init(following strip: ContextualHUDStrip?) { if let strip { mode = .showing(strip) } }
+
+    init() {}
 
     /// The strip of the first rule that covers `app`.
     static func strip(for app: ContextualHUDApp?, rules: [ContextualHUDRule]) -> ContextualHUDStrip? {

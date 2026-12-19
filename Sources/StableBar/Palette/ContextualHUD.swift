@@ -36,6 +36,16 @@ final class ContextualHUD {
     @ObservationIgnored private var privacyGeneration = 0
 
     var strip: ContextualHUDStrip? { machine.strip }
+    private var followed: BarState.HUD?
+
+    var shared: BarState.HUD? { strip.map { BarState.HUD(strip: $0, shown: $0.items.map(shows)) } }
+
+    /// In Settings: shows the bar's strip, whose app and microphone the bar follows.
+    func follow(_ bar: BarState.HUD?) {
+        guard followed != bar else { return }
+        followed = bar
+        machine = ContextualHUDStateMachine(following: bar?.strip)
+    }
 
     /// Follows the app in front once a contextual HUD widget has been on the bar, so a widget put back, often from
     /// Settings, knows the app behind it.
@@ -68,7 +78,7 @@ final class ContextualHUD {
 
     private func frontChanged(_ app: NSRunningApplication?) {
         // StableBar's own windows, such as Settings, keep the strip of the app behind them.
-        if app?.processIdentifier == ProcessInfo.processInfo.processIdentifier { return }
+        if isOwnProcess(app?.processIdentifier) { return }
         frontApp = app
         perform(machine.handle(.frontAppChanged(app.flatMap(hudApp))))
         followStrip()
@@ -185,7 +195,8 @@ final class ContextualHUD {
     /// Whether a button has something to show now: a branch for `git`, a run for `ci`, a meeting for `meeting`, a call
     /// for `micLevel`, and a palette turned on for `palette`.
     func shows(_ item: ContextualHUDItem) -> Bool {
-        switch item {
+        if let followed, let index = followed.strip.items.firstIndex(of: item) { return followed.shown[index] }
+        return switch item {
         case .builtIn(.palette): palette.isEnabled
         case .builtIn(.git): project.git != nil
         case .builtIn(.ci): project.ci != nil

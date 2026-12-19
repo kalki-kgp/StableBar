@@ -69,8 +69,15 @@ final class BarEditing {
 
     func toggle() { if isActive { end() } else { begin() } }
 
+    /// In Settings: follows the real bar, which is the one edited in place.
+    func follow(isActive: Bool, setupIsOpen: Bool) {
+        if self.isActive != isActive { self.isActive = isActive; store?.barPresentation.updatePresentations() }
+        if self.setupIsOpen != setupIsOpen { self.setupIsOpen = setupIsOpen }
+    }
+
     func begin() {
         guard isAvailable, !isActive, let store else { return }
+        if let bar = SettingsLink.current { return bar.ask(.editBar(true)) }
         store.onEndCustomizationEditing?()
         store.onWindowRequest?(.endThemeTrial)
         store.configurationStore.endThemeTrial()
@@ -83,6 +90,7 @@ final class BarEditing {
 
     func end() {
         guard isActive else { return }
+        if let bar = SettingsLink.current { return bar.ask(.editBar(false)) }
         addPopover.close(focusBar: false)
         if let payload = dragSession.active { dragSession.end(payload) }
         insertion = nil

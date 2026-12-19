@@ -117,9 +117,8 @@ final class PaletteSystemCommands {
         var command = PaletteCommand(id: "system:quitApps", title: "Quit All Apps", kind: .system, symbol: "xmark.app", keywords: ["close"])
         command.listedBeforeTyping = .never
         return PaletteEntry(command: command) {
-            let own = ProcessInfo.processInfo.processIdentifier
             for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular
-                && app.bundleIdentifier != "com.apple.finder" && app.processIdentifier != own {
+                && app.bundleIdentifier != "com.apple.finder" && !isOwnProcess(app.processIdentifier) {
                 app.terminate()
             }
         }

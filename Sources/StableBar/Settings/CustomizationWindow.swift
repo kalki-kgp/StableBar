@@ -17,6 +17,8 @@ final class CustomizationWindow: NSObject, NSWindowDelegate {
              NSApplication.shared.setActivationPolicy(.regular)
              NSApp.activate(ignoringOtherApps: true)
              window.makeKeyAndOrderFront(nil)
+             // macOS can refuse to activate a process that just started; the window then still shows.
+             window.orderFrontRegardless()
          }) {
         self.store = store
         self.launchResume = launchResume
@@ -61,6 +63,8 @@ final class CustomizationWindow: NSObject, NSWindowDelegate {
         if let section { editor?.section = section }
         present(window!)
     }
+
+    var isClosed: Bool { window == nil }
 
     func showCrashes(store: BarStore) {
         show(store: store)

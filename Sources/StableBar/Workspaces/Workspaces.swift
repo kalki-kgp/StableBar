@@ -26,7 +26,7 @@ struct Workspace: Decodable, Identifiable, Sendable, Equatable {
     }
 }
 
-struct WorkspaceApp: Decodable, Identifiable, Sendable, Equatable {
+struct WorkspaceApp: Codable, Identifiable, Sendable, Equatable {
     let workspace: String
     let name: String
     let bundleID: String
@@ -286,9 +286,26 @@ final class WorkspaceStore {
         WorkspaceFilter(monitor: monitor, showEmpty: showEmpty, hideApps: hideApps, hideWorkspaces: hideWorkspaces, order: order).apply(to: workspaces)
     }
 
+    var shared: BarState.Workspaces {
+        BarState.Workspaces(list: workspaces.map(WorkspaceCopy.init), error: error, connectionError: connectionError, mode: mode,
+                             isRunning: isRunning, dockBadges: dockBadges.labels)
+    }
+
+    /// In Settings: shows the bar's workspaces, without a connection of its own.
+    func follow(_ bar: BarState.Workspaces, source: WorkspaceSource) {
+        if self.source != source { self.source = source }
+        let next = bar.list.map(\.original)
+        if workspaces != next { workspaces = next }
+        if error != bar.error { error = bar.error }
+        if connectionError != bar.connectionError { connectionError = bar.connectionError }
+        if isRunning != bar.isRunning { task = bar.isRunning ? Task {} : nil }
+        if dockBadges.labels != bar.dockBadges { dockBadges.labels = bar.dockBadges }
+        if mode != bar.mode { mode = bar.mode; onModeChange?(bar.mode) }
+    }
+
     /// Retain the same subscription while either workspaces or presentation needs it.
     func configure(source: WorkspaceSource, workspaces: Bool, mode: Bool) {
-        guard !stopping else { return }
+        guard !stopping, SettingsLink.current == nil else { return }
         self.source = source
         let addedWorkspaces = workspaces && !tracksWorkspaces
         tracksWorkspaces = workspaces

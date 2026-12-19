@@ -2,8 +2,8 @@ import Foundation
 
 /// What a coding agent's session is doing, from the events its hooks send, and the approvals it waits on. Its owner
 /// answers the hooks waiting on those approvals and plays the cues.
-struct AgentSessionMachine: StateMachine, Equatable {
-    enum Mode: Equatable {
+struct AgentSessionMachine: StateMachine, Codable, Equatable, Sendable {
+    enum Mode: Codable, Equatable, Sendable {
         /// Started, before its first prompt.
         case ready
         case working
@@ -50,7 +50,7 @@ struct AgentSessionMachine: StateMachine, Equatable {
     var needsAttention: Bool { !approvals.isEmpty || mode == .needsInput }
 
     /// What the bar shows for a session, from the least pressing to the most.
-    enum Status: Int, Comparable {
+    enum Status: Int, Codable, Comparable, Sendable {
         case ready, working, done, failed, waiting
 
         static func < (lhs: Status, rhs: Status) -> Bool { lhs.rawValue < rhs.rawValue }
@@ -158,7 +158,7 @@ enum AgentCue: Equatable, Sendable {
 }
 
 /// A tool an agent asks to run and waits on the user for.
-struct AgentApproval: Identifiable, Equatable, Sendable {
+struct AgentApproval: Identifiable, Codable, Equatable, Sendable {
     let id: UUID
     let call: AgentToolCall
     /// The rules that allowing it always adds, as the agent writes them, such as `Bash(npm test:*)`.

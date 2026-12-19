@@ -161,7 +161,7 @@ struct GeneralSettingsView: View {
                 Text(status).textSelection(.enabled)
             }
         } control: {
-            Button("Reconnect", action: workspaces.reconnect).disabled(!workspaces.isRunning)
+            Button("Reconnect", action: reconnectWorkspaces(store)).disabled(!workspaces.isRunning)
         }
     }
 
@@ -183,7 +183,7 @@ struct GeneralSettingsView: View {
         var permissions = store.registry.permissions(for: store.configuration)
         if store.configuration?.bar.keepWindowsClear == true
             || (macOSVersion.supportsNotificationClearance && store.configuration?.bar.keepNotificationsClear == true)
-            || (store.configuration?.bar.menuBarRevealDelay ?? 0) > 0 || store.menuBarDelay.needsPush {
+            || (store.configuration?.bar.menuBarRevealDelay ?? 0) > 0 || (SettingsLink.current?.state.pushesMenuBar ?? store.menuBarDelay.needsPush) {
             permissions.removeAll { $0.privacyPane == SourcePermission.accessibility.privacyPane }
             permissions.append(SourcePermission(title: "Accessibility",
                 detail: "StableBar needs access to move windows and notifications, show app menus, and delay the native menu bar.",

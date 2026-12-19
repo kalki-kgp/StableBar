@@ -1,8 +1,8 @@
 import SwiftUI
 import QuartzCore
 
-struct WidgetAnimation: Decodable, Equatable, Sendable {
-    enum Curve: String, Decodable, Sendable {
+struct WidgetAnimation: Codable, Equatable, Sendable {
+    enum Curve: String, Codable, Sendable {
         case linear, easeIn, easeOut, easeInOut, smooth, spring, snappy, bouncy
     }
 

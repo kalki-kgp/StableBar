@@ -96,6 +96,12 @@ final class ApplicationMoveLaunchResume {
         if let record { store.configurationStore.sessionEdits = record.edits.map(\.restored) }
     }
 
+    /// In Settings: why the move failed, which the bar that opened it read.
+    func failed(_ reason: String?) {
+        guard let reason else { return }
+        record = ApplicationMoveResume(kind: .settings, configuration: LaunchCommand.configurationURL, failure: reason)
+    }
+
     func take(for kind: ApplicationMoveResume.Kind) -> ApplicationMoveResume? {
         guard record?.kind == kind else { return nil }
         defer { record = nil }

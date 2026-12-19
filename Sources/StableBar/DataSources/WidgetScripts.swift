@@ -30,6 +30,8 @@ final class WidgetScripts {
     private(set) var inspectedWidgetID: String?
     private(set) var inspectorOpen = false
     private var eventObservers: [NSObjectProtocol] = []
+    /// Settings shows the bar's scripts instead of running them a second time.
+    @ObservationIgnored private var copies: ScriptCopies?
     private var actions: [UUID: Task<Void, Never>] = [:]
     private var actionTails: [String: (id: UUID, task: Task<Void, Never>)] = [:]
 
@@ -75,6 +77,11 @@ final class WidgetScripts {
         }
         for name in usedProviders where providers[name] == nil {
             let script = ScriptWidget()
+            if let copies {
+                if let copy = copies.providers[name] { script.show(copy) }
+                providers[name] = script
+                continue
+            }
             let provider = next.providers[name]!
             var environment = next.environment
             environment["NAME"] = name
@@ -109,6 +116,10 @@ final class WidgetScripts {
             case let .script(command, interval) where scripts[widget.id] == nil:
                 let script = ScriptWidget()
                 scripts[widget.id] = script
+                if let copies {
+                    if let copy = copies.scripts[widget.id] { script.show(copy) }
+                    continue
+                }
                 script.start(command: command, interval: interval, timeout: widget.timeout,
                              environment: commandEnvironment(widget, configuration: next))
             default: break
@@ -116,7 +127,21 @@ final class WidgetScripts {
         }
     }
 
+    var currentCopies: ScriptCopies {
+        let running = scripts.filter { id, script in !providers.values.contains { $0 === script } }
+        return ScriptCopies(scripts: running.mapValues(\.copy), providers: providers.mapValues(\.copy))
+    }
+
+    /// In Settings: shows the outputs of the bar's scripts that changed.
+    func show(_ changed: ScriptCopies) {
+        copies = ScriptCopies(scripts: (copies?.scripts ?? [:]).merging(changed.scripts) { $1 },
+                              providers: (copies?.providers ?? [:]).merging(changed.providers) { $1 })
+        for (id, copy) in changed.scripts { scripts[id]?.show(copy) }
+        for (name, copy) in changed.providers { providers[name]?.show(copy) }
+    }
+
     func observeEvents(of next: Configuration) {
+        if copies != nil { return }
         let needsWorkspaces = next.widgets.contains { $0.enabled && ($0.content == .workspaces || $0.display == .active) }
         let center = DistributedNotificationCenter.default()
         for observer in eventObservers { center.removeObserver(observer) }
@@ -144,7 +169,9 @@ final class WidgetScripts {
     }
 
     func setInspectedWidget(_ id: String?) {
+        guard inspectedWidgetID != id else { return }
         inspectedWidgetID = id
+        SettingsLink.current?.ask(.inspect(id))
         updateSuspension()
     }
 
@@ -203,7 +230,7 @@ final class WidgetScripts {
     }
 
     func updateSuspension() {
-        guard let store else { return }
+        guard let store, copies == nil else { return }
         store.workspaceStore.dockBadges.isWatching = store.managesConnections && pauses.isEmpty && store.configuration?.showsDockBadges == true
         var visible = visibleWidgets.values.reduce(into: Set<String>()) { $0.formUnion($1) }
         if let popupWidgetID { visible.insert(popupWidgetID) }
@@ -276,7 +303,7 @@ final class WidgetScripts {
     }
 
     func refreshScripts(for event: String, environment: [String: String] = [:], skipping sender: ScriptWidget? = nil) {
-        guard let store else { return }
+        guard let store, copies == nil else { return }
         if event == BuiltInEvent.yabai.rawValue { store.workspaceStore.trigger() }
         var refreshed = Set<ObjectIdentifier>()
         if let sender { refreshed.insert(ObjectIdentifier(sender)) }
@@ -300,6 +327,7 @@ final class WidgetScripts {
     /// Refreshes `widget` and, for a merge, the providers it combines, which hold its data.
     func refresh(_ widget: WidgetConfiguration, event: ScriptEvent) {
         guard let store else { return }
+        if let bar = SettingsLink.current { return bar.ask(.refresh(widget.id)) }
         scripts[widget.id]?.refresh(event)
         for input in store.configuration!.providerNames(readBy: widget).dropFirst() { providers[input]?.refresh(event) }
     }
@@ -314,6 +342,9 @@ final class WidgetScripts {
     func runAction(_ action: BlockAction, widget: WidgetConfiguration,
                    event: ScriptEvent = ScriptEvent(sender: "mouse.clicked")) -> Task<Void, Never> {
         guard let store, store.barEditing.allowsWidgetActions else { return Task {} }
+        if let bar = SettingsLink.current, case let .command(command) = action {
+            return Task { actionErrors[widget.id] = await bar.run(command, widget: widget.id) }
+        }
         let id = UUID()
         let script = scripts[widget.id]
         let environment = commandEnvironment(widget, configuration: store.configuration!)

@@ -26,7 +26,7 @@ func secretValue(_ value: String, secret: (String) -> String = packageSecret) ->
     return account.hasPrefix("source:") ? "" : secret(account)
 }
 
-struct WidgetMenuItem: Decodable, Equatable, Sendable {
+struct WidgetMenuItem: Codable, Equatable, Sendable {
     let title: String
     var detail: String?
     var onClick: String?
@@ -81,7 +81,7 @@ struct ScriptOutput: Decodable, Equatable, Sendable {
 }
 
 /// Fields an output shows over its own for `duration` seconds before the widget returns to it.
-struct TemporaryOutput: Decodable, Equatable, Sendable {
+struct TemporaryOutput: Codable, Equatable, Sendable {
     let fields: [String: String]
     let duration: Double
 
@@ -436,6 +436,21 @@ final class ScriptWidget {
         if let temporary = next.temporary { lastTemporary = (outputNumber, temporary) }
         if changed || next.temporary != nil { onUpdate?() }
         if let previous, outputChanged { onOutputChange?(previous, next) }
+    }
+
+    var copy: ScriptCopy { ScriptCopy(output: output, number: outputNumber, error: error, samples: samples, diagnostics: diagnostics) }
+
+    /// Shows what the bar's own script returned, in Settings, where this one never runs.
+    func show(_ copy: ScriptCopy) {
+        let changed = copy.output != output || copy.error != error
+        let isNew = copy.number != outputNumber
+        if copy.output != output { output = copy.output }
+        if copy.error != error { error = copy.error }
+        if copy.samples != samples { samples = copy.samples }
+        if copy.diagnostics != diagnostics { diagnostics = copy.diagnostics }
+        outputNumber = copy.number
+        if isNew, let temporary = copy.output.temporary { lastTemporary = (outputNumber, temporary) }
+        if changed || isNew && copy.output.temporary != nil { onUpdate?() }
     }
 
     func refresh(_ event: ScriptEvent) {
